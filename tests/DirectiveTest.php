@@ -64,6 +64,15 @@ class DirectiveTest extends TestCase
         $this->assertStringNotContainsString('apple-touch-icon', Blade::render('@favicon'));
     }
 
+    public function test_an_unreadable_manifest_does_not_break_the_page(): void
+    {
+        $this->make();
+        chmod($this->publicPath.'/manifest.webmanifest', 0000);
+        config()->set('app.debug', false);
+
+        $this->assertSame('', trim(Blade::render('@favicon')));
+    }
+
     public function test_without_files_throws_in_debug(): void
     {
         config()->set('app.debug', true);

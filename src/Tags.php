@@ -76,7 +76,7 @@ final class Tags
 
     private function read(string $file): ?string
     {
-        $contents = is_file($file) ? file_get_contents($file) : false;
+        $contents = is_file($file) ? @file_get_contents($file) : false;
 
         return $contents === false ? null : $contents;
     }

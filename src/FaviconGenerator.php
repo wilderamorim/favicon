@@ -2,6 +2,7 @@
 
 namespace ElePHPant\Favicon;
 
+use DOMDocument;
 use ElePHPant\Favicon\Exceptions\FaviconException;
 
 final class FaviconGenerator
@@ -66,7 +67,14 @@ final class FaviconGenerator
     {
         $contents = is_file($file) ? (string) file_get_contents($file) : '';
 
-        if (stripos($contents, '<svg') === false) {
+        $document = new DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $valid = $contents !== '' && $document->loadXML($contents, LIBXML_NONET)
+            && $document->documentElement?->localName === 'svg';
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        if (! $valid) {
             throw new FaviconException("Not an SVG file: {$file}");
         }
 

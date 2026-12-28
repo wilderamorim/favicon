@@ -40,7 +40,7 @@ Run the command on your machine and commit the files it writes to `public/`. You
 Every address carries `?v=` with a hash of the file, so browsers fetch a new logo.
 
 The source is a PNG or JPG with its larger side between 512px and 8000px. An image that is not square is
-fitted and centred, never cropped. The EXIF rotation of phone photos is applied (mirrored orientations are not).
+fitted and centred, never cropped. The EXIF orientation of phone photos is applied, without needing ext-exif.
 A very large source needs more memory than the default `memory_limit`; the command says so.
 
 ## Command

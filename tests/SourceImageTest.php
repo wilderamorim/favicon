@@ -6,6 +6,7 @@ use ElePHPant\Favicon\Color;
 use ElePHPant\Favicon\Exceptions\FaviconException;
 use ElePHPant\Favicon\SourceImage;
 use GdImage;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class SourceImageTest extends TestCase
 {
@@ -128,6 +129,57 @@ class SourceImageTest extends TestCase
 
         $this->assertGreaterThan(200, $this->rgb($out, 96, 20) >> 16, 'top is red');
         $this->assertGreaterThan(200, $this->rgb($out, 96, 170) & 0xFF, 'bottom is blue');
+    }
+
+    /**
+     * Stored quadrants: red, green on top; blue, black below. The expected pair is what a viewer
+     * following the EXIF tag shows at the top left and top right.
+     */
+    #[DataProvider('orientations')]
+    public function test_every_exif_orientation_is_applied(int $orientation, string $byteOrder, int $topLeft, int $topRight): void
+    {
+        $image = imagecreatetruecolor(600, 600);
+        imagefilledrectangle($image, 0, 0, 299, 299, 0xFF0000);
+        imagefilledrectangle($image, 300, 0, 599, 299, 0x00FF00);
+        imagefilledrectangle($image, 0, 300, 299, 599, 0x0000FF);
+        imagefilledrectangle($image, 300, 300, 599, 599, 0x000000);
+        imagejpeg($image, $file = $this->workPath.'/quadrants.jpg', 100);
+
+        [$short, $long] = $byteOrder === 'II' ? ['v', 'V'] : ['n', 'N'];
+        $tiff = $byteOrder.pack($short, 42).pack($long, 8).pack($short, 1)
+            .pack($short.$short.$long.$short.$short, 0x0112, 3, 1, $orientation, 0).pack($long, 0);
+        $jpeg = (string) file_get_contents($file);
+        file_put_contents($file, substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($tiff) + 8)."Exif\0\0".$tiff.substr($jpeg, 2));
+
+        $out = $this->decode(SourceImage::fromFile($file)->render(192, 192, null));
+
+        $this->assertColorNear($topLeft, $this->rgb($out, 40, 40));
+        $this->assertColorNear($topRight, $this->rgb($out, 150, 40));
+    }
+
+    /**
+     * @return iterable<string, array{int, string, int, int}>
+     */
+    public static function orientations(): iterable
+    {
+        [$red, $green, $blue, $black] = [0xFF0000, 0x00FF00, 0x0000FF, 0x000000];
+        $expected = [
+            1 => [$red, $green], 2 => [$green, $red], 3 => [$black, $blue], 4 => [$blue, $black],
+            5 => [$red, $blue], 6 => [$blue, $red], 7 => [$black, $green], 8 => [$green, $black],
+        ];
+
+        foreach ($expected as $orientation => [$left, $right]) {
+            yield "orientation {$orientation}" => [$orientation, 'II', $left, $right];
+        }
+
+        yield 'big endian' => [6, 'MM', $blue, $red];
+    }
+
+    private function assertColorNear(int $expected, int $actual): void
+    {
+        foreach ([16, 8, 0] as $shift) {
+            $this->assertEqualsWithDelta(($expected >> $shift) & 0xFF, ($actual >> $shift) & 0xFF, 40);
+        }
     }
 
     private function decode(string $png): GdImage

@@ -73,6 +73,23 @@ class FaviconGeneratorTest extends TestCase
         (new FaviconGenerator)->generate($this->settings(svg: $this->makeImage(10, 10)));
     }
 
+    public function test_checks_the_svg_root_element(): void
+    {
+        file_put_contents($prefixed = $this->workPath.'/prefixed.svg', '<?xml version="1.0"?><s:svg xmlns:s="http://www.w3.org/2000/svg"/>');
+        $this->assertContains('icon.svg', (new FaviconGenerator)->generate($this->settings(svg: $prefixed))->written);
+
+        foreach (['<svg', '<html><svg/></html>', ''] as $invalid) {
+            file_put_contents($file = $this->workPath.'/invalid.svg', $invalid);
+
+            try {
+                (new FaviconGenerator)->generate($this->settings(svg: $file, force: true));
+                $this->fail("Accepted: {$invalid}");
+            } catch (FaviconException $e) {
+                $this->assertStringContainsString('Not an SVG file', $e->getMessage());
+            }
+        }
+    }
+
     public function test_refuses_to_overwrite_without_force(): void
     {
         file_put_contents($this->publicPath.'/icon-192.png', 'mine');

@@ -103,21 +103,29 @@ final class SourceImage
      */
     private static function orient(GdImage $image, string $file): GdImage
     {
-        $degrees = match (self::exifOrientation($file)) {
-            3 => 180,
-            6 => 270,
-            8 => 90,
-            default => 0,
+        // Counter-clockwise degrees, then an optional mirror, for each EXIF orientation.
+        [$degrees, $mirror] = match (self::exifOrientation($file)) {
+            2 => [0, IMG_FLIP_HORIZONTAL],
+            3 => [180, null],
+            4 => [0, IMG_FLIP_VERTICAL],
+            5 => [270, IMG_FLIP_HORIZONTAL],
+            6 => [270, null],
+            7 => [90, IMG_FLIP_HORIZONTAL],
+            8 => [90, null],
+            default => [0, null],
         };
 
-        if ($degrees === 0) {
-            return $image;
+        if ($degrees !== 0) {
+            self::ensureMemory(imagesx($image), imagesy($image));
+            $rotated = imagerotate($image, $degrees, 0);
+            $image = $rotated === false ? $image : $rotated;
         }
 
-        self::ensureMemory(imagesx($image), imagesy($image));
-        $rotated = imagerotate($image, $degrees, 0);
+        if ($mirror !== null) {
+            imageflip($image, $mirror);
+        }
 
-        return $rotated === false ? $image : $rotated;
+        return $image;
     }
 
     /**
