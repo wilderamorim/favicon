@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 - unreleased
+## 2.0.0 - 2026-12-27
 
 Rewrite for Laravel 12 and 13. See [UPGRADE.md](UPGRADE.md).
 
