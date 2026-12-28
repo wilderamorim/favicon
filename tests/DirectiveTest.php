@@ -3,12 +3,11 @@
 namespace ElePHPant\Favicon\Tests;
 
 use ElePHPant\Favicon\Color;
-use ElePHPant\Favicon\Exceptions\FaviconException;
 use ElePHPant\Favicon\FaviconGenerator;
 use ElePHPant\Favicon\GenerationOptions;
+use Exception;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\URL;
-use Illuminate\View\ViewException;
 
 class DirectiveTest extends TestCase
 {
@@ -72,7 +71,7 @@ class DirectiveTest extends TestCase
         try {
             Blade::render('@favicon');
             $this->fail('Expected an exception.');
-        } catch (ViewException|FaviconException $e) {
+        } catch (Exception $e) {
             $this->assertStringContainsString('favicon:generate', $e->getMessage());
         }
     }

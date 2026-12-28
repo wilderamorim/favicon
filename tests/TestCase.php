@@ -44,6 +44,9 @@ abstract class TestCase extends Testbench
 
     /**
      * Solid red image with a transparent-capable canvas.
+     *
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
      */
     protected function makeImage(int $width, int $height, string $type = 'png'): string
     {
