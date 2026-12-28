@@ -36,13 +36,22 @@ final class SourceImage
             throw new FaviconException(sprintf('The source image must be at most %dpx per side, got %dx%d.', self::MAX_SIDE, $width, $height));
         }
 
+        // libgd holds the raw PNG rows (up to 4 bytes per pixel) while it builds the image.
+        self::ensureMemory($width, $height, $info[2] === IMAGETYPE_PNG ? 9 : 5);
+
         $image = $info[2] === IMAGETYPE_PNG ? @imagecreatefrompng($file) : @imagecreatefromjpeg($file);
 
         if ($image === false) {
             throw new FaviconException("The source image is corrupted: {$file}");
         }
 
-        imagepalettetotruecolor($image);
+        if (! imageistruecolor($image)) {
+            self::ensureMemory($width, $height);
+            imagepalettetotruecolor($image);
+        } elseif (imagecolortransparent($image) >= 0) {
+            $image = self::applyTransparentColor($image, $width, $height);
+        }
+
         imagesavealpha($image, true);
 
         return new self($info[2] === IMAGETYPE_JPEG ? self::orient($image, $file) : $image);
@@ -101,9 +110,52 @@ final class SourceImage
             default => 0,
         };
 
-        $rotated = $degrees === 0 ? $image : imagerotate($image, $degrees, 0);
+        if ($degrees === 0) {
+            return $image;
+        }
+
+        self::ensureMemory(imagesx($image), imagesy($image));
+        $rotated = imagerotate($image, $degrees, 0);
 
         return $rotated === false ? $image : $rotated;
+    }
+
+    /**
+     * A truecolor PNG may mark one color as transparent (tRNS). Resampling ignores that
+     * mark, so it has to become real alpha first.
+     */
+    private static function applyTransparentColor(GdImage $image, int $width, int $height): GdImage
+    {
+        self::ensureMemory($width, $height);
+        $target = imagecreatetruecolor(max(1, $width), max(1, $height));
+        imagealphablending($target, false);
+        imagefill($target, 0, 0, (int) imagecolorallocatealpha($target, 0, 0, 0, 127));
+        imagecopy($target, $image, 0, 0, 0, 0, $width, $height);
+
+        return $target;
+    }
+
+    /**
+     * GD dies with a fatal error when it runs out of memory, so check before allocating.
+     */
+    private static function ensureMemory(int $width, int $height, int $bytesPerPixel = 5): void
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        if ($limit <= 0) {
+            return;
+        }
+
+        // Plus room to resample and encode the icons.
+        $needed = $width * $height * $bytesPerPixel + 24 * 1024 * 1024;
+
+        if ($needed > $limit - memory_get_usage(true)) {
+            throw new FaviconException(sprintf(
+                'Not enough memory for a %dx%d image. Use a smaller source or raise the limit: php -d memory_limit=512M artisan favicon:generate',
+                $width,
+                $height,
+            ));
+        }
     }
 
     /**

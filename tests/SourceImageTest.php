@@ -78,6 +78,39 @@ class SourceImageTest extends TestCase
         $this->assertSame(0x0000FF, $this->rgb($out, 180, 96));
     }
 
+    public function test_truecolor_png_with_a_transparent_color_stays_transparent(): void
+    {
+        $image = imagecreatetruecolor(600, 600);
+        $green = (int) imagecolorallocate($image, 0, 255, 0);
+        imagefill($image, 0, 0, $green);
+        imagefilledrectangle($image, 300, 0, 599, 599, (int) imagecolorallocate($image, 0, 0, 255));
+        imagecolortransparent($image, $green);
+        imagepng($image, $file = $this->workPath.'/trns.png');
+
+        $out = $this->decode(SourceImage::fromFile($file)->render(192, 192, null));
+
+        $this->assertSame(127, $this->alpha($out, 10, 96));
+        $this->assertSame(0x0000FF, $this->rgb($out, 180, 96));
+    }
+
+    public function test_an_image_too_big_for_the_memory_limit_is_refused(): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', '512M');
+        $file = $this->makeImage(4000, 4000);
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 40 * 1024 * 1024));
+
+        try {
+            SourceImage::fromFile($file);
+            $this->fail('Expected a refusal.');
+        } catch (FaviconException $e) {
+            $this->assertStringContainsString('memory_limit', $e->getMessage());
+            $this->assertStringContainsString('4000x4000', $e->getMessage());
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
     public function test_jpeg_exif_orientation_is_applied(): void
     {
         // Left half red, right half blue; orientation 6 means "rotate 90 degrees clockwise to display".

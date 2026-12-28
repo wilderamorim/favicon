@@ -34,7 +34,8 @@ Rode o comando na sua máquina e versione os arquivos gravados em `public/`. O d
 Todo endereço leva `?v=` com um hash do arquivo, para o navegador buscar o logo novo.
 
 A imagem de origem é um PNG ou JPG com o lado maior entre 512 px e 8000 px. Se não for quadrada, entra inteira e
-centralizada, sem corte. A orientação EXIF das fotos de celular é aplicada.
+centralizada, sem corte. A rotação EXIF das fotos de celular é aplicada (as orientações espelhadas não). Uma imagem
+muito grande precisa de mais memória que o `memory_limit` padrão, e o comando avisa.
 
 ## Comando
 
