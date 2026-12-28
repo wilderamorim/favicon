@@ -78,7 +78,7 @@ class FaviconGeneratorTest extends TestCase
         file_put_contents($prefixed = $this->workPath.'/prefixed.svg', '<?xml version="1.0"?><s:svg xmlns:s="http://www.w3.org/2000/svg"/>');
         $this->assertContains('icon.svg', (new FaviconGenerator)->generate($this->settings(svg: $prefixed))->written);
 
-        foreach (['<svg', '<html><svg/></html>', ''] as $invalid) {
+        foreach (['<svg', '<html><svg/></html>', '<s:svg xmlns:s="urn:not-svg"/>', ''] as $invalid) {
             file_put_contents($file = $this->workPath.'/invalid.svg', $invalid);
 
             try {

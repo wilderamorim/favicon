@@ -70,7 +70,8 @@ final class FaviconGenerator
         $document = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
         $valid = $contents !== '' && $document->loadXML($contents, LIBXML_NONET)
-            && $document->documentElement?->localName === 'svg';
+            && $document->documentElement?->localName === 'svg'
+            && in_array($document->documentElement->namespaceURI, [null, 'http://www.w3.org/2000/svg'], true);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
