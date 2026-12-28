@@ -1,169 +1,83 @@
 <?php
 
-
 namespace ElePHPant\Favicon;
 
+use ElePHPant\Favicon\Exceptions\FaviconException;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Routing\UrlGenerator;
 
-/**
- * Class Tags
- *
- * Please report bugs on https://github.com/wilderamorim/favicon/issues
- *
- * @package ElePHPant\Favicon
- * @author Wilder Amorim <agencia@uebi.com.br>
- * @copyright Copyright (c) 2020, Uebi. All rights reserved
- * @license MIT License
- */
-abstract class Tags
+final class Tags
 {
-    /** @var string */
-    protected $sourceImage;
-
-    /** @var string */
-    protected $saveInPath;
-
-    /** @var string */
-    protected $websiteUrl;
-
-    /** @var string */
-    protected $websiteTitle;
-
-    /** @var string|null */
-    protected $rssFeedUrl = null;
-
-    /** @var int */
-    protected $quality;
-
-    /** @var \SimpleXMLIterator */
-    private $meta;
-
-    /** @var \SimpleXMLIterator */
-    private $link;
-
-    /**
-     * Sizes
-     */
-    protected const APPLE_TOUCH_ICON_PRECOMPOSED = [
-        '57x57',    // Standard iOS home screen (iPod Touch, iPhone first generation to 3G)
-        '114x114',  // iPhone retina touch icon (iOS6 or prior)
-        '72x72',    // iPad touch icon (non-retina - iOS6 or prior)
-        '144x144',  // iPad retina (iOS6 or prior)
-        '60x60',    // iPhone touch icon (non-retina - iOS7)
-        '120x120',  // iPhone retina touch icon (iOS7)
-        '76x76',    // iPad touch icon (non-retina - iOS7)
-        '152x152',  // iPad retina touch icon (iOS7)
-    ];
-
-    protected const ICON = [
-        '196x196',  // Android Chrome (M31+)
-        '96x96',    // GoogleTV icon
-        '32x32',    // New tab page in IE, taskbar button in Win 7+, Safari Reading List sidebar
-        '16x16',    // The interweb standard for (almost) every browser
-        '128x128',  // Chrome Web Store app icon &amp; Android icon (lo-res)
-    ];
-
-    /** @var string[] */
-    protected $msApplication = [
-        'TileColor' => '#FFFFFF',
-        'TileImage' => 'mstile-144x144.png',            // IE10 Metro tile for pinned site
-        'square70x70logo' => 'mstile-70x70.png',        // Win 8.1 Metro tile image (small)
-        'square150x150logo' => 'mstile-150x150.png',    // Win 8.1 Metro tile image (square)
-        'wide310x150logo' => 'mstile-310x150.png',      // Win 8.1 Metro tile image (wide)
-        'square310x310logo' => 'mstile-310x310.png',    // Win 8.1 Metro tile image (large)
-    ];
-
-    /** @var array */
-    protected $sizes = [];
-
-    /**
-     * Tags constructor.
-     * @param string $sourceImage
-     * @param string $saveInPath
-     * @param string $websiteUrl
-     * @param string|null $websiteTitle
-     * @param string|null $backgroundColor
-     * @param string|null $rssFeedUrl
-     */
     public function __construct(
-        string $sourceImage,
-        string $saveInPath,
-        string $websiteUrl,
-        ?string $websiteTitle,
-        ?string $backgroundColor,
-        ?string $rssFeedUrl
-    ) {
-        $this->sourceImage = $sourceImage;
-        $this->saveInPath = $saveInPath;
-        $this->websiteUrl = $websiteUrl . '/' . str_replace('../', null, $this->saveInPath);
-        $this->websiteTitle = $websiteTitle;
-        $this->msApplication['TileColor'] = $backgroundColor;
-        $this->rssFeedUrl = $rssFeedUrl;
-        $this->quality = 5;
-
-        $this->meta = new \SimpleXMLIterator('<meta/>');
-        $this->link = new \SimpleXMLIterator('<link/>');
-
-        $merge = array_merge(self::APPLE_TOUCH_ICON_PRECOMPOSED, self::ICON);
-        $this->sizes = array_merge($merge, self::msSizes());
-    }
+        private readonly Repository $config,
+        private readonly UrlGenerator $url,
+    ) {}
 
     /**
-     * @return string
+     * The tags for <head>, built from what favicon:generate wrote.
      */
     public function render(): string
     {
-        $render = null;
-        for ($this->meta->rewind(); $this->meta->valid(); $this->meta->next()) {
-            $render .= $this->meta->current()->asXML();
+        $path = $this->config->get('favicon.path');
+        $path = is_string($path) ? $path : '';
+        $directory = FaviconGenerator::directory($path);
+        $manifest = $this->read($directory.'/'.FaviconGenerator::MANIFEST);
+
+        if ($manifest === null) {
+            if ($this->config->get('app.debug')) {
+                throw new FaviconException('No favicon files found. Run: php artisan favicon:generate');
+            }
+
+            return '';
         }
 
-        return urldecode($render);
+        $data = json_decode($manifest, true);
+        $data = is_array($data) ? $data : [];
+        $prefix = trim($path, '/') === '' ? '' : trim($path, '/').'/';
+
+        $link = function (string $rel, string $file, string $extra = '') use ($directory, $prefix): ?string {
+            $contents = $this->read($directory.'/'.$file);
+
+            if ($contents === null) {
+                return null;
+            }
+
+            $href = $this->url->asset($prefix.$file).'?v='.FaviconGenerator::version($contents);
+
+            return sprintf('<link rel="%s" href="%s"%s>', $rel, e($href), $extra);
+        };
+
+        $theme = $data['theme_color'] ?? null;
+
+        return implode("\n", array_filter([
+            $link('icon', 'favicon.ico', ' sizes="32x32"'),
+            $this->listsSvg($data) ? $link('icon', FaviconGenerator::SVG, ' type="image/svg+xml"') : null,
+            $link('apple-touch-icon', 'apple-touch-icon.png'),
+            $link('manifest', FaviconGenerator::MANIFEST),
+            is_string($theme) ? sprintf('<meta name="theme-color" content="%s">', e($theme)) : null,
+        ]))."\n";
     }
 
     /**
-     * @param string $meta
-     * @param array $attributes
+     * @param  array<mixed>  $manifest
      */
-    protected function buildMeta(string $meta, array $attributes): void
+    private function listsSvg(array $manifest): bool
     {
-        foreach ($attributes as $name => $value) {
-            $add = $this->meta->addChild('meta');
-            $add->addAttribute($meta, $name);
-            $add->addAttribute('content', $value);
+        $icons = $manifest['icons'] ?? null;
+
+        foreach (is_array($icons) ? $icons : [] as $icon) {
+            if (is_array($icon) && ($icon['type'] ?? null) === 'image/svg+xml') {
+                return true;
+            }
         }
+
+        return false;
     }
 
-    /**
-     * @param string $rel
-     * @param string $href
-     * @param string $sizes
-     * @param string|null $type
-     */
-    protected function buildLink(string $rel, string $href, string $sizes, ?string $type = null): void
+    private function read(string $file): ?string
     {
-        $add = $this->meta->addChild('link');
-        $add->addAttribute('rel', $rel);
-        $add->addAttribute('href', $href);
-        $add->addAttribute('sizes', $sizes);
+        $contents = is_file($file) ? @file_get_contents($file) : false;
 
-        if ($type) {
-            $add->addAttribute('type', $type);
-        }
-    }
-
-    /**
-     * @return array
-     */
-    protected function msSizes(): array
-    {
-        $msApplication = $this->msApplication;
-        array_shift($msApplication);
-
-        $msSizes = null;
-        foreach ($msApplication as $item) {
-            $msSizes[] = str_replace(['mstile-', '.png'], [null], $item);
-        }
-
-        return $msSizes;
+        return $contents === false ? null : $contents;
     }
 }
