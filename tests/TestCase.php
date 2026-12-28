@@ -30,6 +30,13 @@ abstract class TestCase extends Testbench
         (new Filesystem)->deleteDirectory($this->workPath);
     }
 
+    protected function defineEnvironment($app): void
+    {
+        // Each test compiles its own views, so no stale compiled template survives a run.
+        mkdir($this->workPath.'/views', 0755, true);
+        $app['config']->set('view.compiled', $this->workPath.'/views');
+    }
+
     protected function getPackageProviders($app): array
     {
         return [FaviconServiceProvider::class];
